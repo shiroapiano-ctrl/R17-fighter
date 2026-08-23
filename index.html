@@ -14,7 +14,29 @@
         .instructions { font-size: 13px; color: #ccc; margin: 2px 0 8px; }
         canvas {
             background-color: #333; border: 4px solid #fff; image-rendering: pixelated;
-            max-width: 92vw; max-height: 78vh; width: auto; height: auto;
+            max-width: 92vw; max-height: 62vh; width: auto; height: auto;
+        }
+        /* ==== タッチパネル操作用UI ==== */
+        #touchControls {
+            display: flex; flex-direction: column; align-items: center; gap: 6px;
+            margin-top: 8px; touch-action: none; user-select: none; -webkit-user-select: none;
+            max-width: 95vw;
+        }
+        .tc-row { display: flex; gap: 10px; align-items: center; justify-content: center; }
+        .tc-btn {
+            width: 58px; height: 58px; border-radius: 10px;
+            background: #444; color: #fff; border: 3px solid #888;
+            font-size: 20px; font-family: 'Courier New', monospace; font-weight: bold;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+        }
+        .tc-btn:active { background: #f1c40f; color: #222; border-color: #fff; }
+        .tc-btn .tc-label { font-size: 9px; margin-top: 2px; }
+        .tc-space { width: 110px; height: 58px; font-size: 15px; background: #2e7d32; border-color: #7fd68a; }
+        .tc-space:active { background: #f1c40f; color: #222; }
+        /* マウスが使える（タッチではない）環境では非表示にする */
+        @media (hover: hover) and (pointer: fine) {
+            #touchControls { display: none; }
         }
     </style>
 </head>
@@ -23,6 +45,21 @@
     <h1>R17 FIGHTER </h1>
     <div class="instructions">【操作方法】 ← / → キー：左右移動 | ↑：加速　↓：減速 | ［スペースキー］：ゲームスタート</div>
     <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+    <div id="touchControls">
+        <div class="tc-row">
+            <button id="btnUp" class="tc-btn" type="button">▲<span class="tc-label">GAS</span></button>
+        </div>
+        <div class="tc-row">
+            <button id="btnLeft" class="tc-btn" type="button">◀</button>
+            <button id="btnSpace" class="tc-btn tc-space" type="button">SPACE</button>
+            <button id="btnRight" class="tc-btn" type="button">▶</button>
+        </div>
+        <div class="tc-row">
+            <button id="btnDown" class="tc-btn" type="button">▼<span class="tc-label">BRAKE</span></button>
+        </div>
+    </div>
+
 
 <script>
 const canvas = document.getElementById("gameCanvas");
@@ -67,6 +104,56 @@ window.addEventListener("keydown", e => {
     keys[e.code] = true;
 });
 window.addEventListener("keyup", e => keys[e.code] = false);
+
+// ===== タッチパネル操作 =====
+// 左右・スペースは押している間ON/OFFする方式（キーボードと同じ挙動）
+function bindHoldButton(el, code) {
+    const press = ev => {
+        ev.preventDefault();
+        if (!bgmStarted) startBGM();
+        if (!engineStarted) startEngine();
+        keys[code] = true;
+    };
+    const release = ev => {
+        ev.preventDefault();
+        keys[code] = false;
+    };
+    el.addEventListener("pointerdown", press);
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointerleave", release);
+    el.addEventListener("pointercancel", release);
+}
+
+// 加速・減速はタップした瞬間だけ1段階変化させる（キーボードのArrowUp/Downと同じ挙動）
+function bindTapButton(el, action) {
+    el.addEventListener("pointerdown", ev => {
+        ev.preventDefault();
+        if (!bgmStarted) startBGM();
+        if (!engineStarted) startEngine();
+        action();
+    });
+}
+
+const btnLeft = document.getElementById("btnLeft");
+const btnRight = document.getElementById("btnRight");
+const btnSpace = document.getElementById("btnSpace");
+const btnUp = document.getElementById("btnUp");
+const btnDown = document.getElementById("btnDown");
+
+if (btnLeft && btnRight && btnSpace && btnUp && btnDown) {
+    bindHoldButton(btnLeft, "ArrowLeft");
+    bindHoldButton(btnRight, "ArrowRight");
+    bindHoldButton(btnSpace, "Space");
+    bindTapButton(btnUp, () => {
+        if (gameState === "PLAYING" && player.speedLevel < SPEED_TABLE.length - 1) {
+            player.speedLevel++;
+            playAccelSound(player.speedLevel);
+        }
+    });
+    bindTapButton(btnDown, () => {
+        if (gameState === "PLAYING" && player.speedLevel > 0) player.speedLevel--;
+    });
+}
 
 // ===== 効果音（SE） =====
 // 効果音はすべて共有の1つのAudioContextを使い回す。
